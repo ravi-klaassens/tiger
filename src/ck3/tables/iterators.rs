@@ -20,6 +20,10 @@ static ITERATOR_MAP: LazyLock<TigerHashMap<&'static str, (Scopes, Scopes)>> = La
     for (from, s, to) in ITERATOR.iter().copied() {
         hash.insert(s, (from, to));
     }
+    // Don't override the hand-checked entries above
+    for (from, s, to) in crate::ck3::tables::v121::ITERATOR_121.iter().copied() {
+        hash.entry(s).or_insert((from, to));
+    }
     hash
 });
 

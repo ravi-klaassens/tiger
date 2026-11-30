@@ -373,6 +373,11 @@ impl Character {
                         data.verify_exists(Item::Culture, value);
                         return None;
                     }
+                    // 1.21
+                    "rite" => {
+                        data.verify_exists(Item::Rite, value);
+                        return None;
+                    }
                     "trait" => {
                         data.verify_exists(Item::Trait, value);
                         return None;
@@ -595,6 +600,8 @@ impl Character {
         // religion and faith both mean faith here
         vd.field_item("religion", Item::Faith);
         vd.field_item("faith", Item::Faith);
+        // 1.21
+        vd.field_item("rite", Item::Rite);
 
         vd.field_item("culture", Item::Culture);
 

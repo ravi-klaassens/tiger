@@ -49,6 +49,10 @@ static SCOPE_EFFECT_MAP: LazyLock<TigerHashMap<&'static str, (Scopes, Effect)>> 
         for (from, s, effect) in SCOPE_EFFECT.iter().copied() {
             hash.insert(s, (from, effect));
         }
+        // Don't override the hand-checked entries above
+        for (from, s, effect) in crate::ck3::tables::v121::SCOPE_EFFECT_121.iter().copied() {
+            hash.entry(s).or_insert((from, effect));
+        }
         hash
     });
 

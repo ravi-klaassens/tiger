@@ -82,6 +82,15 @@ impl DbKind for Building {
 
         vd.field_icon("type_icon", "NGameIcons|BUILDING_TYPE_ICON_PATH", "");
 
+        // 1.20: triggered names, first valid one is used
+        vd.multi_field_validated_block("triggered_name", |block, data| {
+            let mut vd = Validator::new(block, data);
+            vd.field_trigger_builder("trigger", Tooltipped::No, sc_builder);
+            vd.field_item("reference", Item::Localization);
+        });
+        // 1.20: minimum level of the parent district
+        vd.field_script_value_builder("district_level_requirement", sc_builder);
+
         // TODO: int
         vd.field_validated("levy", validate_non_dynamic_script_value);
         // TODO: int
@@ -137,6 +146,7 @@ impl DbKind for Building {
 
         let is_duchy_capital = block.get_field_value("type").is_some_and(|t| t.is("duchy_capital"));
         validate_modifiers(&mut vd, is_duchy_capital);
+        vd.multi_field_validated_block("trade_good_need", validate_trade_good_need);
         // TODO: fallback requires an `is_enabled` trigger to be configured as well
         vd.field_validated_block("fallback", |block, data| {
             let mut vd = Validator::new(block, data);
@@ -228,127 +238,67 @@ fn validate_asset(block: &Block, data: &Everything) {
     vd.field_item("requires_dlc_flag", Item::DlcFeature);
 }
 
-fn validate_modifiers(vd: &mut Validator, is_duchy_capital: bool) {
-    vd.multi_field_validated_block("character_modifier", |block, data| {
-        let vd = Validator::new(block, data);
-        validate_modifs(block, data, ModifKinds::Character, vd);
-    });
-    vd.multi_field_validated_block("character_culture_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::CultureParameter);
-        validate_modifs(block, data, ModifKinds::Character, vd);
-    });
-    vd.multi_field_validated_block("character_dynasty_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("county_holder_dynasty_perk");
-        vd.field_item("county_holder_dynasty_perk", Item::DynastyPerk);
-        validate_modifs(block, data, ModifKinds::Character, vd);
-    });
-    vd.multi_field_validated_block("character_faith_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::DoctrineParameter);
-        validate_modifs(block, data, ModifKinds::Character, vd);
-    });
-
-    vd.multi_field_validated_block("province_modifier", |block, data| {
-        let vd = Validator::new(block, data);
-        validate_modifs(block, data, ModifKinds::Province, vd);
-    });
-    vd.multi_field_validated_block("province_culture_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::CultureParameter);
-        validate_modifs(block, data, ModifKinds::Province, vd);
-    });
-    vd.multi_field_validated_block("province_faith_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::DoctrineParameter);
-        validate_modifs(block, data, ModifKinds::Province, vd);
-    });
-    vd.multi_field_validated_block("province_terrain_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.field_item("parameter", Item::CultureParameter);
-        vd.field_item("terrain", Item::Terrain);
-        vd.field_bool("is_coastal");
-        validate_modifs(block, data, ModifKinds::Province, vd);
-    });
-    vd.multi_field_validated_block("province_dynasty_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("county_holder_dynasty_perk");
-        vd.field_item("county_holder_dynasty_perk", Item::DynastyPerk);
-        validate_modifs(block, data, ModifKinds::Province, vd);
-    });
-
-    vd.multi_field_validated_block("county_modifier", |block, data| {
-        let vd = Validator::new(block, data);
-        validate_modifs(block, data, ModifKinds::County, vd);
-    });
-    vd.multi_field_validated_block("county_culture_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::CultureParameter);
-        validate_modifs(block, data, ModifKinds::County, vd);
-    });
-    vd.multi_field_validated_block("county_faith_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::DoctrineParameter);
-        validate_modifs(block, data, ModifKinds::County, vd);
-    });
-
-    if is_duchy_capital {
-        vd.multi_field_validated_block("duchy_capital_county_modifier", |block, data| {
+/// The building modifier collections, as documented in 1.21's `_buildings.info`.
+/// Each target (character, province, county, duchy capital counties, market) can be
+/// gated on a culture, faith, rite, dynasty, situation, government, terrain or trade good condition.
+fn validate_modifiers(vd: &mut Validator, _is_duchy_capital: bool) {
+    // `market` modifiers have no ModifKinds of their own, so accept any modifier there.
+    let targets: &[(&str, ModifKinds)] = &[
+        ("character", ModifKinds::Character),
+        ("province", ModifKinds::Province),
+        ("county", ModifKinds::County),
+        ("duchy_capital_county", ModifKinds::County),
+        ("market", ModifKinds::all()),
+    ];
+    for &(target, kinds) in targets {
+        vd.multi_field_validated_block(&format!("{target}_modifier"), |block, data| {
             let vd = Validator::new(block, data);
-            validate_modifs(block, data, ModifKinds::County, vd);
+            validate_modifs(block, data, kinds, vd);
         });
-        vd.multi_field_validated_block("duchy_capital_county_culture_modifier", |block, data| {
+        let gated: &[(&str, Item)] = &[
+            ("culture", Item::CultureParameter),
+            ("faith", Item::DoctrineParameter),
+            ("rite", Item::DoctrineParameter),
+            ("situation", Item::SituationPhaseParameter),
+            ("government", Item::GovernmentFlag),
+        ];
+        for &(gate, itype) in gated {
+            vd.multi_field_validated_block(&format!("{target}_{gate}_modifier"), |block, data| {
+                let mut vd = Validator::new(block, data);
+                vd.field_item("parameter", itype);
+                vd.field_item("not_parameter", itype);
+                validate_modifs(block, data, kinds, vd);
+            });
+        }
+        vd.multi_field_validated_block(&format!("{target}_dynasty_modifier"), |block, data| {
             let mut vd = Validator::new(block, data);
-            vd.req_field("parameter");
+            vd.req_field("county_holder_dynasty_perk");
+            vd.field_item("county_holder_dynasty_perk", Item::DynastyPerk);
+            validate_modifs(block, data, kinds, vd);
+        });
+        vd.multi_field_validated_block(&format!("{target}_terrain_modifier"), |block, data| {
+            let mut vd = Validator::new(block, data);
             vd.field_item("parameter", Item::CultureParameter);
-            validate_modifs(block, data, ModifKinds::County, vd);
+            vd.field_item("not_parameter", Item::CultureParameter);
+            vd.field_item("terrain", Item::Terrain);
+            vd.field_bool("is_coastal");
+            vd.field_bool("is_riverside");
+            validate_modifs(block, data, kinds, vd);
         });
-        vd.multi_field_validated_block("duchy_capital_county_faith_modifier", |block, data| {
+        vd.multi_field_validated_block(
+            &format!("{target}_potential_trade_good_modifier"),
+            |block, data| {
+                let mut vd = Validator::new(block, data);
+                vd.field_item("trade_good", Item::TradeGood);
+                validate_modifs(block, data, kinds, vd);
+            },
+        );
+        vd.multi_field_validated_block(&format!("{target}_size_modifier"), |block, data| {
             let mut vd = Validator::new(block, data);
-            vd.req_field("parameter");
-            vd.field_item("parameter", Item::DoctrineParameter);
-            validate_modifs(block, data, ModifKinds::County, vd);
+            vd.field_integer("province_size");
+            validate_modifs(block, data, kinds, vd);
         });
-
-        vd.multi_field_validated_block("duchy_capital_county_situation_modifier", |block, data| {
-            let mut vd = Validator::new(block, data);
-            vd.req_field("parameter");
-            vd.field_item("parameter", Item::SituationPhaseParameter);
-            validate_modifs(block, data, ModifKinds::County, vd);
-        });
-    } else {
-        vd.ban_field("duchy_capital_county_modifier", || "duchy_capital buildings");
-        vd.ban_field("duchy_capital_county_culture_modifier", || "duchy_capital buildings");
-        vd.ban_field("duchy_capital_county_situation_modifier", || "duchy_capital buildings");
     }
-
-    vd.multi_field_validated_block("county_situation_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::SituationPhaseParameter);
-        validate_modifs(block, data, ModifKinds::County, vd);
-    });
-
-    vd.multi_field_validated_block("province_situation_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::SituationPhaseParameter);
-        validate_modifs(block, data, ModifKinds::Province, vd);
-    });
-
-    vd.multi_field_validated_block("character_situation_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::SituationPhaseParameter);
-        validate_modifs(block, data, ModifKinds::Character, vd);
-    });
 
     vd.multi_field_validated_block("county_holding_modifier", |block, data| {
         let mut vd = Validator::new(block, data);
@@ -356,28 +306,34 @@ fn validate_modifiers(vd: &mut Validator, is_duchy_capital: bool) {
         vd.field_item("holding", Item::HoldingType);
         validate_modifs(block, data, ModifKinds::County, vd);
     });
-    vd.multi_field_validated_block("county_dynasty_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("county_holder_dynasty_perk");
-        vd.field_item("county_holder_dynasty_perk", Item::DynastyPerk);
-        validate_modifs(block, data, ModifKinds::County, vd);
-    });
     vd.multi_field_validated_block("county_holder_character_modifier", |block, data| {
         let vd = Validator::new(block, data);
         validate_modifs(block, data, ModifKinds::Character, vd);
     });
+}
 
-    vd.multi_field_validated_block("province_government_modifier", |block, data| {
+/// `trade_good_need` blocks, new in 1.20
+fn validate_trade_good_need(block: &Block, data: &Everything) {
+    let mut vd = Validator::new(block, data);
+    vd.field_item("trade_good", Item::TradeGood);
+    vd.field_item("trade_good_category", Item::TradeGoodCategory);
+    vd.field_validated("amount", validate_non_dynamic_script_value);
+    vd.field_validated_block("modifiers", |block, data| {
         let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::GovernmentFlag);
-        validate_modifs(block, data, ModifKinds::Province, vd);
+        validate_modifiers(&mut vd, false);
     });
-
-    vd.multi_field_validated_block("character_government_modifier", |block, data| {
-        let mut vd = Validator::new(block, data);
-        vd.req_field("parameter");
-        vd.field_item("parameter", Item::GovernmentFlag);
-        validate_modifs(block, data, ModifKinds::Character, vd);
-    });
+    vd.field_bool("skip_internal_fullfilment");
+    vd.field_integer("can_be_filled_multiple_times"); // undocumented
+    vd.field_item("culture_parameter", Item::CultureParameter);
+    vd.field_item("not_culture_parameter", Item::CultureParameter);
+    vd.field_item("rite_parameter", Item::DoctrineParameter);
+    vd.field_item("not_rite_parameter", Item::DoctrineParameter);
+    vd.field_item("government_flag", Item::GovernmentFlag);
+    vd.field_item("situation_parameter", Item::SituationPhaseParameter);
+    vd.field_item("dynasty_perk", Item::DynastyPerk);
+    vd.field_integer("province_size");
+    vd.field_item("terrain", Item::Terrain);
+    vd.field_bool("is_coastal");
+    vd.field_bool("is_riverside");
+    vd.field_item("potential_trade_good", Item::TradeGood);
 }

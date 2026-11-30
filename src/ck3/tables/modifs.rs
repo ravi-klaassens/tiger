@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use crate::ck3::modif::ModifKinds;
 use crate::everything::Everything;
+use crate::fileset::FileKind;
 use crate::helpers::TigerHashMap;
 use crate::item::Item;
 use crate::lowercase::Lowercase;
@@ -13,9 +14,13 @@ use crate::token::Token;
 
 /// Returns Some(kinds) if the token is a valid modif or *could* be a valid modif if the appropriate item existed.
 /// Returns None otherwise.
-// LAST UPDATED CK3 VERSION 1.15.0
+// LAST UPDATED CK3 VERSION 1.21.0 (partially, see MODIF_121_TABLE)
 pub fn lookup_modif(name: &Token, data: &Everything, warn: Option<Severity>) -> Option<ModifKinds> {
     let name_lc = Lowercase::new(name.as_str());
+
+    if let result @ Some(_) = MODIF_121_MAP.get(&name_lc).copied() {
+        return result;
+    }
 
     if let result @ Some(_) = MODIF_MAP.get(&name_lc).copied() {
         return result;
@@ -26,6 +31,16 @@ pub fn lookup_modif(name: &Token, data: &Everything, warn: Option<Severity>) -> 
             let msg = format!("{name} has been removed");
             report(ErrorKey::Removed, sev).msg(msg).info(info).loc(name).push();
         }
+        return Some(ModifKinds::all());
+    }
+
+    // CK3 1.20 and 1.21 added hundreds of modifiers (trade goods, districts, control, popular
+    // opinion, rites, ...). Every modifier the base game uses has an entry in vanilla's
+    // `common/modifier_definition_formats/`, so accept those as valid modifiers of unknown kind.
+    // TODO: replace this with a full modifier table once the game's `modifiers.log` is available.
+    if let Some((token, _)) = data.get_key_block(Item::ModifierFormat, name.as_str())
+        && token.loc.kind != FileKind::Mod
+    {
         return Some(ModifKinds::all());
     }
 
@@ -125,7 +140,7 @@ pub fn lookup_modif(name: &Token, data: &Everything, warn: Option<Severity>) -> 
                     name,
                     &s,
                     Item::MenAtArmsBase,
-                    ModifKinds::Province,
+                    ModifKinds::Province | ModifKinds::County,
                     data,
                     warn,
                 );
@@ -439,6 +454,161 @@ pub fn modif_loc(name: &Token) -> Cow<'static, str> {
         name_lc.into_cow()
     }
 }
+
+/// Modifiers whose kinds changed or were added in 1.20 / 1.21, as observed in vanilla 1.21.0.3.
+/// These take precedence over `MODIF_TABLE`.
+const MODIF_121_TABLE: &[(&str, ModifKinds)] = &[
+    ("baron_piety_contribution_add", ModifKinds::Character.union(ModifKinds::County)),
+    (
+        "control_baseline_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    ("county_capital_province_size_baseline_add", ModifKinds::Character.union(ModifKinds::County)),
+    ("food_supply_add", ModifKinds::Character.union(ModifKinds::Province)),
+    (
+        "monthly_control_change_when_above_baseline_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    (
+        "monthly_control_change_when_below_baseline_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    (
+        "monthly_province_size_change_when_above_baseline_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    (
+        "monthly_province_size_change_when_below_baseline_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    (
+        "popular_opinion_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    (
+        "province_size_baseline_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    (
+        "stationed_archer_cavalry_control_value_add",
+        ModifKinds::Character.union(ModifKinds::Province),
+    ),
+    ("stationed_archer_cavalry_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_archer_cavalry_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_archer_cavalry_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_archers_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_archers_pursuit_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_archers_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_archers_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    (
+        "stationed_camel_cavalry_control_value_add",
+        ModifKinds::Character.union(ModifKinds::Province),
+    ),
+    ("stationed_camel_cavalry_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_camel_cavalry_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_camel_cavalry_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    (
+        "stationed_elephant_cavalry_control_value_add",
+        ModifKinds::Character.union(ModifKinds::Province),
+    ),
+    ("stationed_elephant_cavalry_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_elephant_cavalry_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_elephant_cavalry_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_gunpowder_control_value_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("stationed_gunpowder_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_gunpowder_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_gunpowder_siege_value_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_gunpowder_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    (
+        "stationed_heavy_cavalry_control_value_add",
+        ModifKinds::Character.union(ModifKinds::Province),
+    ),
+    ("stationed_heavy_cavalry_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_heavy_cavalry_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_heavy_cavalry_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    (
+        "stationed_heavy_infantry_control_value_add",
+        ModifKinds::Character.union(ModifKinds::Province),
+    ),
+    ("stationed_heavy_infantry_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_heavy_infantry_pursuit_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_heavy_infantry_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    (
+        "stationed_light_cavalry_control_value_add",
+        ModifKinds::Character.union(ModifKinds::Province),
+    ),
+    ("stationed_light_cavalry_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_light_cavalry_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_light_cavalry_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    (
+        "stationed_maa_control_value_add",
+        ModifKinds::Character.union(ModifKinds::County).union(ModifKinds::Province),
+    ),
+    ("stationed_maa_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_maa_siege_value_add", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_maa_siege_value_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_maa_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_pikemen_control_value_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("stationed_siege_weapon_siege_value_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_skirmishers_control_value_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("stationed_skirmishers_damage_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_skirmishers_pursuit_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_skirmishers_screen_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("stationed_skirmishers_toughness_mult", ModifKinds::County.union(ModifKinds::Province)),
+    ("trade_category_all_sell_price_add", ModifKinds::Character.union(ModifKinds::County)),
+    ("trade_good_alum_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_amber_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_beer_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_books_paper_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_cattle_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_ceramics_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_cheese_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_copper_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_cotton_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_dyes_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_fish_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_flax_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_fruit_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_furs_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_gems_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_glass_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_gold_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_grain_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_hemp_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_honey_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_horses_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_incense_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_iron_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_ivory_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_jade_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_lacquerware_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_leather_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_meat_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_medicaments_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_millet_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_oil_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_rice_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_salt_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_silk_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_silver_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_spices_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_stone_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_sugar_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_tea_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_textiles_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_wine_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_wood_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+    ("trade_good_wool_production_add", ModifKinds::Character.union(ModifKinds::Province)),
+];
+
+static MODIF_121_MAP: LazyLock<TigerHashMap<Lowercase<'static>, ModifKinds>> =
+    LazyLock::new(|| {
+        let mut hash = TigerHashMap::default();
+        for (s, kind) in MODIF_121_TABLE.iter().copied() {
+            hash.insert(Lowercase::new_unchecked(s), kind);
+        }
+        hash
+    });
 
 static MODIF_MAP: LazyLock<TigerHashMap<Lowercase<'static>, ModifKinds>> = LazyLock::new(|| {
     let mut hash = TigerHashMap::default();

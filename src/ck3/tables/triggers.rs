@@ -74,6 +74,10 @@ static TRIGGER_MAP: LazyLock<TigerHashMap<&'static str, (Scopes, Trigger)>> = La
     for (from, s, trigger) in TRIGGER.iter().copied() {
         hash.insert(s, (from, trigger));
     }
+    // Don't override the hand-checked entries above
+    for (from, s, trigger) in crate::ck3::tables::v121::TRIGGER_121.iter().copied() {
+        hash.entry(s).or_insert((from, trigger));
+    }
     hash
 });
 

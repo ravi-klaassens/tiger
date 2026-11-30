@@ -103,6 +103,15 @@ impl FileHandler<Block> for ProvinceHistories {
     }
 }
 
+fn validate_district_history(block: &Block, data: &Everything) {
+    let mut vd = Validator::new(block, data);
+    vd.req_field("type");
+    vd.field_item("type", Item::District);
+    vd.field_integer("level");
+    vd.field_list_items("buildings", Item::Building);
+    vd.field_item("owner", Item::Character);
+}
+
 #[derive(Clone, Debug)]
 pub struct ProvinceHistory {
     key: Token,
@@ -130,6 +139,17 @@ impl ProvinceHistory {
         // TODO: check if province is duchy capital
         // TODO: check if building is duchy capital building
         vd.field_item("duchy_capital_building", Item::Building);
+
+        // 1.20 / 1.21
+        vd.field_item("rite", Item::Rite);
+        vd.field_validated_block("districts", |block, data| {
+            let mut vd = Validator::new(block, data);
+            vd.multi_field_validated_block("district", validate_district_history);
+        });
+        vd.multi_field_validated_block("district", validate_district_history);
+        vd.multi_field_validated_block("trade_post", validate_district_history);
+        vd.multi_field_item("special_district_slot", Item::District);
+        vd.field_integer("province_size");
 
         vd.field_effect_rooted("effect", Tooltipped::No, Scopes::Province);
     }

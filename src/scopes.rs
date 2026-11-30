@@ -25,7 +25,7 @@ bitflags! {
     ///
     /// The available scope types depend on the game.
     /// They are listed in `event_scopes.log` from the game data dumps.
-    // LAST UPDATED CK3 VERSION 1.16.0
+    // LAST UPDATED CK3 VERSION 1.21.0
     // LAST UPDATED VIC3 VERSION 1.8.1
     // LAST UPDATED IR VERSION 2.0.4
     //
@@ -143,6 +143,16 @@ bitflags! {
         #[cfg(feature = "ck3")] const ProjectContribution = 1<<74;
         #[cfg(feature = "ck3")] const CultureInnovation = 1<<75;
         #[cfg(feature = "ck3")] const GreatProjectType = 1<<76;
+        // CK3 1.20 / 1.21
+        #[cfg(feature = "ck3")] const Rite = 1<<77;
+        #[cfg(feature = "ck3")] const Tenet = 1<<78;
+        #[cfg(feature = "ck3")] const District = 1<<79;
+        #[cfg(feature = "ck3")] const DistrictType = 1<<80;
+        #[cfg(feature = "ck3")] const TradeMarket = 1<<81;
+        #[cfg(feature = "ck3")] const TradeRoute = 1<<82;
+        #[cfg(feature = "ck3")] const TradeGoodType = 1<<83;
+        #[cfg(feature = "ck3")] const TradeGoodCategory = 1<<84;
+        #[cfg(feature = "ck3")] const TradeMonopoly = 1<<85;
 
         #[cfg(feature = "vic3")] const Battle = 1<<16;
         #[cfg(feature = "vic3")] const BattleSide = 1<<17;

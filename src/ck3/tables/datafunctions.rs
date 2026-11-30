@@ -24,8 +24,14 @@ pub static LOWERCASE_DATATYPE_SET: LazyLock<TigerHashSet<CaseInsensitiveStr>> =
         for (name, _, _, _) in PROMOTES_CK3.iter().copied() {
             set.insert(CaseInsensitiveStr(name));
         }
+        for (name, _, _, _) in PROMOTES_CK3_121.iter().copied() {
+            set.insert(CaseInsensitiveStr(name));
+        }
 
         for (name, _, _, _) in FUNCTIONS_CK3.iter().copied() {
+            set.insert(CaseInsensitiveStr(name));
+        }
+        for (name, _, _, _) in FUNCTIONS_CK3_121.iter().copied() {
             set.insert(CaseInsensitiveStr(name));
         }
         set
@@ -65,6 +71,9 @@ pub static PROMOTES_MAP: LazyLock<TigerHashMap<&'static str, Vec<(Datatype, Args
         for (name, from, args, to) in PROMOTES_CK3.iter().copied() {
             map.entry(name).or_default().push((from, args, to));
         }
+        for (name, from, args, to) in PROMOTES_CK3_121.iter().copied() {
+            map.entry(name).or_default().push((from, args, to));
+        }
         map
     });
 
@@ -73,6 +82,9 @@ pub static FUNCTIONS_MAP: LazyLock<TigerHashMap<&'static str, Vec<(Datatype, Arg
     LazyLock::new(|| {
         let mut map = TigerHashMap::<&'static str, Vec<(Datatype, Args, Datatype)>>::default();
         for (name, from, args, to) in FUNCTIONS_CK3.iter().copied() {
+            map.entry(name).or_default().push((from, args, to));
+        }
+        for (name, from, args, to) in FUNCTIONS_CK3_121.iter().copied() {
             map.entry(name).or_default().push((from, args, to));
         }
         map

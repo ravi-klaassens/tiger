@@ -45,12 +45,18 @@ impl DbKind for DoctrineGroup {
 
         data.verify_icon("NGameIcons|DOCTRINE_GROUP_TYPE_ICON_PATH", key, ".dds");
 
-        vd.field_value("category");
+        vd.field_item("category", Item::DoctrineCategory);
 
         vd.field_integer("number_of_picks");
         vd.field_trigger_rooted("is_available_on_create", Tooltipped::No, Scopes::Faith);
 
+        // Removed in 1.21: doctrines now say which group they are in.
         vd.field_list_items("doctrine_types", Item::Doctrine);
+
+        // 1.21
+        vd.field_choice("divergence", &["category", "sequence"]);
+        vd.field_choice("doctrine_lock", &["none", "rite", "faith", "religion"]);
+        vd.field_bool("main_rite");
     }
 }
 
@@ -70,6 +76,9 @@ impl DbKind for Doctrine {
                     return true;
                 }
             }
+            if parameters.iter_values().any(|t| t.is("unreformed")) {
+                return true;
+            }
         }
         false
     }
@@ -80,6 +89,17 @@ impl DbKind for Doctrine {
                 if value.is("yes") || value.is("no") {
                     db.add_flag(Item::DoctrineBooleanParameter, key.clone());
                 }
+                db.add_flag(Item::DoctrineParameter, key.clone());
+            }
+            // Since 1.21, boolean parameters are listed as plain values
+            for token in block.iter_values() {
+                db.add_flag(Item::DoctrineBooleanParameter, token.clone());
+                db.add_flag(Item::DoctrineParameter, token.clone());
+            }
+        }
+        // Since 1.21, numeric parameters are in `special_parameters`
+        if let Some(block) = block.get_field_block("special_parameters") {
+            for (key, _) in block.iter_assignments() {
                 db.add_flag(Item::DoctrineParameter, key.clone());
             }
         }
@@ -129,6 +149,14 @@ impl DbKind for Doctrine {
         });
 
         vd.field_validated_block("traits", validate_traits);
+
+        // 1.21
+        vd.field_item("doctrine_group_type", Item::DoctrineGroup);
+        vd.field_integer("index");
+        vd.field_script_value("divergence", &mut sc);
+        vd.field_validated_sc("historical_glossary", &mut sc, validate_desc);
+        // TODO: special_parameters structure, see _doctrine_types.info
+        vd.field_block("special_parameters");
     }
 }
 
@@ -141,4 +169,6 @@ fn validate_parameters(block: &Block, data: &Everything) {
         }
         value.expect_number();
     });
+    // Since 1.21, boolean parameters are listed as plain values
+    let _ = vd.values();
 }

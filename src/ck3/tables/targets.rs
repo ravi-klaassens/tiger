@@ -14,6 +14,9 @@ static SCOPE_TO_SCOPE_MAP: LazyLock<TigerHashMap<&'static str, (Scopes, Scopes)>
         for (from, s, to) in SCOPE_TO_SCOPE.iter().copied() {
             hash.insert(s, (from, to));
         }
+        for (from, s, to) in crate::ck3::tables::v121::SCOPE_TO_SCOPE_121.iter().copied() {
+            hash.insert(s, (from, to));
+        }
         hash
     });
 
@@ -279,6 +282,9 @@ static SCOPE_PREFIX_MAP: LazyLock<TigerHashMap<&'static str, (Scopes, Scopes, Ar
     LazyLock::new(|| {
         let mut hash = TigerHashMap::default();
         for (from, s, to, argument) in SCOPE_PREFIX.iter().copied() {
+            hash.insert(s, (from, to, argument));
+        }
+        for (from, s, to, argument) in crate::ck3::tables::v121::SCOPE_PREFIX_121.iter().copied() {
             hash.insert(s, (from, to, argument));
         }
         hash

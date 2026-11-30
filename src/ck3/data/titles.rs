@@ -258,6 +258,10 @@ impl Title {
         vd.field_bool("de_jure_drift_disabled");
         vd.field_bool("ignore_titularity_for_title_weighting");
         vd.field_bool("noble_family");
+        // 1.20 / 1.21
+        vd.field_item("type", Item::TitleType);
+        vd.field_item("dlc_feature", Item::DlcFeature);
+        vd.field_item("market_capital", Item::Title);
         vd.field_bool("can_use_nomadic_naming");
 
         let mut sc_entry = ScopeContext::new(Scopes::Character, &self.key);

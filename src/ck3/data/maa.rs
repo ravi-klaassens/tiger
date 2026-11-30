@@ -181,16 +181,27 @@ impl MenAtArmsType {
             data.verify_icon("NGameIcons|REGIMENTYPE_HORIZONTAL_IMAGE_PATH", icon, ".dds");
             data.verify_icon("NGameIcons|REGIMENTYPE_VERTICAL_IMAGE_PATH", icon, ".dds");
         } else if let Some(base) = self.block.get_field_value("type") {
+            // The illustrations replace the key-named horizontal and vertical images.
+            // The small icon falls back to the base type's icon and then to `_default.dds`,
+            // as shown by vanilla 1.21 types such as `accolade_maa_cameliers`.
+            let has_illustration = self.block.has_key("illustration");
             for define in &[
                 "NGameIcons|REGIMENTYPE_ICON_PATH",
                 "NGameIcons|REGIMENTYPE_HORIZONTAL_IMAGE_PATH",
                 "NGameIcons|REGIMENTYPE_VERTICAL_IMAGE_PATH",
             ] {
+                if has_illustration && *define != "NGameIcons|REGIMENTYPE_ICON_PATH" {
+                    continue;
+                }
                 if let Some(icon_path) = data.get_defined_string_warn(&self.key, define) {
+                    let icon_path = icon_path.as_str().trim_end_matches('/');
                     let base_path = format!("{icon_path}/{base}.dds");
                     let path = format!("{icon_path}/{}.dds", self.key);
+                    let default_path = format!("{icon_path}/_default.dds");
                     data.mark_used(Item::File, &base_path);
-                    if !data.fileset.exists(&base_path) {
+                    if has_illustration && data.fileset.exists(&default_path) {
+                        data.mark_used(Item::File, &path);
+                    } else if !data.fileset.exists(&base_path) {
                         data.verify_exists_implied_max_sev(
                             Item::File,
                             &path,
@@ -217,6 +228,8 @@ impl MenAtArmsType {
         vd.field_integer("max");
         validate_maa_stats(&mut vd);
         vd.field_integer("siege_tier");
+        // 1.20: how much county control this regiment contributes
+        vd.field_numeric("control_value");
         vd.field_bool("fights_in_main_phase");
 
         for field in &["buy_cost", "low_maintenance_cost", "high_maintenance_cost"] {

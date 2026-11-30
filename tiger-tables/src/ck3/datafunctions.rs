@@ -26,3 +26,18 @@ pub const GLOBAL_FUNCTIONS_CK3: &[(&str, Args, Datatype)] =
 pub const PROMOTES_CK3: &[(&str, Datatype, Args, Datatype)] = include!("include/data_promotes.rs");
 pub const FUNCTIONS_CK3: &[(&str, Datatype, Args, Datatype)] =
     include!("include/data_functions.rs");
+
+/// Data functions added in CK3 1.20 / 1.21 that are not in the `include/` files yet.
+/// TODO: regenerate `include/` from the 1.21 `data_types` dump with munch-data-types,
+/// which will make this list redundant.
+pub const FUNCTIONS_CK3_121: &[(&str, Datatype, Args, Datatype)] = &[
+    ("GetCurrentTradeRouteCount", Ck3(Character), Args::Args(&[]), int32),
+    ("GetMaxTradeRouteCount", Ck3(Character), Args::Args(&[]), int32),
+    ("HasMechanic", Ck3(GovernmentType), Args::Args(&[DType(CString)]), bool),
+    ("IsMerchant", Ck3(Character), Args::Args(&[]), bool),
+];
+
+/// Promotes added in CK3 1.20 / 1.21 that are not in the `include/` files yet.
+/// TODO: regenerate `include/` from the 1.21 `data_types` dump, see `FUNCTIONS_CK3_121`.
+pub const PROMOTES_CK3_121: &[(&str, Datatype, Args, Datatype)] =
+    &[("GetCompetitivenessTooltip", Ck3(Character), Args::Args(&[]), Ck3(ValueBreakdown))];

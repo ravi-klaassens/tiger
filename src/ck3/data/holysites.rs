@@ -74,6 +74,29 @@ impl DbKind for HolySite {
             validate_modifs(block, data, ModifKinds::Character, vd);
         });
 
+        // 1.21
+        vd.field_bool("is_dynamic");
+        vd.field_validated_block("county_holder_character_modifier", |block, data| {
+            let vd = Validator::new(block, data);
+            validate_modifs(block, data, ModifKinds::Character, vd);
+        });
+        vd.field_validated_block("faith_character_modifier", |block, data| {
+            let mut vd = Validator::new(block, data);
+            vd.field_item("name", Item::Localization);
+            validate_modifs(block, data, ModifKinds::Character, vd);
+        });
+        vd.field_validated_block("faith_character_modifier_scaled", |block, data| {
+            let mut vd = Validator::new(block, data);
+            vd.field_value("scale"); // TODO: script value
+            vd.field_item("name", Item::Localization);
+            validate_modifs(block, data, ModifKinds::Character, vd);
+        });
+        vd.field_validated_block("county_modifier_scaled", |block, data| {
+            let mut vd = Validator::new(block, data);
+            vd.field_value("scale"); // TODO: script value
+            validate_modifs(block, data, ModifKinds::County, vd);
+        });
+
         // undocumented
 
         vd.field_bool("is_active");

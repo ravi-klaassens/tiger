@@ -615,6 +615,7 @@ pub fn validate_create_character(
     vd.field_item("template", Item::CharacterTemplate); // undocumented
     vd.field_target_ok_this("template_character", sc, Scopes::Character);
     vd.field_item_or_target("faith", sc, Item::Faith, Scopes::Faith);
+    vd.field_item_or_target("rite", sc, Item::Rite, Scopes::Rite); // 1.21
     vd.field_validated_block_sc("random_faith", sc, validate_random_faith);
     vd.field_item_or_target("random_faith_in_religion", sc, Item::Religion, Scopes::Faith);
     vd.field_item_or_target("culture", sc, Item::Culture, Scopes::Culture);

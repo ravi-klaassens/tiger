@@ -181,6 +181,7 @@ impl<'a> Validator<'a> {
     /// Require field `name` to be present in the block, and warn if it isn't there.
     /// Returns true iff the field is present. Warns at [`Severity::Fatal`] level.
     #[cfg(feature = "ck3")] // vic3 happens not to use; silence dead code warning
+    #[allow(dead_code)]
     pub fn req_field_fatal(&mut self, name: &str) -> bool {
         let found = self.check_key(name);
         if !found {

@@ -128,6 +128,9 @@ impl TitleHistory {
     pub fn validate_history(&self, date: Date, block: &Block, data: &Everything) {
         let mut vd = Validator::new(block, data);
         vd.field_numeric("change_development_level");
+        // 1.20 / 1.21
+        vd.field_integer("change_prosperity_level");
+        vd.field_value("clerical_region"); // TODO: which item type?
         if let Some(token) = vd.field_value("holder")
             && !token.is("0")
         {

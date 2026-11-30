@@ -95,6 +95,8 @@ pub const CURRENCIES_CK3: &[&str] = &[
 
 // LAST UPDATED CK3 VERSION 1.18.3
 // Taken from the Faith.random_ values in `data_types_uncategorized.txt`
+// No longer checked for faiths since 1.21 changed the set of custom localization keys.
+#[allow(dead_code)]
 pub const CUSTOM_RELIGION_LOCAS: &[&str] = &[
     "AltPriestTermPlural",
     "BishopFemale",

@@ -101,5 +101,6 @@ pub mod titles;
 pub mod trait_portrait_modifiers;
 pub mod traits;
 pub mod travel;
+pub mod v121;
 pub mod vassalstance;
 pub mod wars;

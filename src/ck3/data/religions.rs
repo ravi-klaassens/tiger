@@ -1,5 +1,4 @@
 use crate::block::{BV, Block};
-use crate::ck3::tables::misc::CUSTOM_RELIGION_LOCAS;
 use crate::ck3::validate::validate_traits;
 use crate::context::ScopeContext;
 use crate::db::{Db, DbKind};
@@ -29,30 +28,15 @@ impl Religion {
 }
 
 impl DbKind for Religion {
-    fn add_subitems(&self, key: &Token, block: &Block, db: &mut Db) {
-        if let Some(block) = block.get_field_block("faiths") {
-            for (faith, block) in block.iter_definitions() {
-                if let Some(token) = block.get_field_value("graphical_faith") {
-                    db.add_flag(Item::GraphicalFaith, token.clone());
-                }
-                if let Some(token) = block.get_field_value("icon") {
-                    db.add_flag(Item::FaithIcon, token.clone());
-                } else {
-                    db.add_flag(Item::FaithIcon, faith.clone());
-                }
-                if let Some(token) = block.get_field_value("reformed_icon") {
-                    db.add_flag(Item::FaithIcon, token.clone());
-                }
-                let kind = Box::new(Faith { religion: key.clone() });
-                db.add(Item::Faith, faith.clone(), block.clone(), kind);
-            }
-        }
+    fn add_subitems(&self, _key: &Token, block: &Block, db: &mut Db) {
         if let Some(block) = block.get_field_block("custom_faith_icons") {
             for token in block.iter_values() {
                 db.add_flag(Item::FaithIcon, token.clone());
             }
         }
-        if let Some(token) = block.get_field_value("graphical_faith") {
+        if let Some(details) = block.get_field_block("religion_details")
+            && let Some(token) = details.get_field_value("graphical_faith")
+        {
             db.add_flag(Item::GraphicalFaith, token.clone());
         }
     }
@@ -68,19 +52,29 @@ impl DbKind for Religion {
         let loca = format!("{key}_desc");
         data.verify_exists_implied(Item::Localization, &loca, key);
 
-        // let modif = format!("{key}_opinion");
-        // data.verify_exists_implied(Item::ModifierFormat, &modif, key);
-
         let mut vd = Validator::new(block, data);
 
-        vd.req_field("family");
-        vd.field_item("family", Item::ReligionFamily);
+        // Since 1.21 the religion-wide settings are in `religion_details`
+        vd.req_field("religion_details");
+        vd.field_validated_block("religion_details", |block, data| {
+            let mut vd = Validator::new(block, data);
+            vd.req_field("family");
+            vd.field_item("family", Item::ReligionFamily);
+            vd.field_value("graphical_faith");
+            validate_piety_icon_group(vd.field_value("piety_icon_group"), data);
+            validate_tenet_background_icons(&mut vd);
+            vd.field_item("theocracy_government_type", Item::GovernmentType);
+            vd.field_value("theocracy_lease_contract_type"); // TODO: which item type?
+        });
+
+        vd.field_item("main_holy_site", Item::HolySite);
+        vd.field_integer("eminent_holy_sites_max");
+        vd.field_integer("holy_sites_max");
+        vd.field_integer("eminent_holy_sites_min");
+        vd.field_integer("holy_sites_min");
 
         validate_doctrines("religion", data, &mut vd);
 
-        vd.field_icon("doctrine_background_icon", "NGameIcons|FAITH_DOCTRINE_BACKGROUND_PATH", "");
-        validate_piety_icon_group(vd.field_value("piety_icon_group"), data);
-        vd.field_value("graphical_faith");
         vd.field_bool("pagan_roots");
         vd.field_validated_block("traits", validate_traits);
 
@@ -94,10 +88,6 @@ impl DbKind for Religion {
         vd.field_validated_block("holy_order_names", validate_holy_order_names);
         vd.field_list_items("holy_order_maa", Item::MenAtArms);
         vd.field_validated_block("localization", validate_localization);
-        vd.field_validated_block("faiths", |block, data| {
-            let mut vd = Validator::new(block, data);
-            vd.unknown_block_fields(|_, _| ()); // validated by Faith class
-        });
     }
 
     fn has_property(
@@ -115,6 +105,17 @@ impl DbKind for Religion {
     }
 }
 
+fn validate_tenet_background_icons(vd: &mut Validator) {
+    for field in &[
+        "tenet_background_icon",
+        "tenet_heretical_background_icon",
+        "tenet_neutral_background_icon",
+        "tenet_unknown_background_icon",
+    ] {
+        vd.field_value(field);
+    }
+}
+
 fn validate_doctrines(iname: &str, data: &Everything, vd: &mut Validator) {
     // TODO: maybe cache doctrine_types and number_of_picks,
     // though the cache might only make sense if done globally instead of per religion/faith.
@@ -122,15 +123,13 @@ fn validate_doctrines(iname: &str, data: &Everything, vd: &mut Validator) {
     vd.multi_field_validated_value("doctrine", |_, mut vd| {
         vd.item(Item::Doctrine);
         let doctrine = vd.value();
-        for (group, block) in data.database.iter_key_block(Item::DoctrineGroup) {
-            if let Some(doctrines) = block.get_field_block("doctrine_types") {
-                if !doctrines.iter_values().any(|t| t == doctrine) {
-                    continue;
-                }
-            } else {
-                continue;
-            }
-
+        // Since 1.21 each doctrine names its own group with `doctrine_group_type`.
+        let group = data
+            .get_key_block(Item::Doctrine, doctrine.as_str())
+            .and_then(|(_, block)| block.get_field_value("doctrine_group_type"));
+        if let Some(group) = group
+            && let Some((group, block)) = data.get_key_block(Item::DoctrineGroup, group.as_str())
+        {
             if let Some(seen) = groups.get_mut(group.as_str()) {
                 let picks_token = block.get_field_value("number_of_picks");
                 let picks = picks_token.and_then(Token::get_integer).unwrap_or(1);
@@ -180,17 +179,16 @@ fn validate_doctrines(iname: &str, data: &Everything, vd: &mut Validator) {
 
 fn validate_localization(block: &Block, data: &Everything) {
     let mut vd = Validator::new(block, data);
-    for field in CUSTOM_RELIGION_LOCAS {
-        vd.field_validated(field, |bv, data| match bv {
-            BV::Value(token) => data.verify_exists(Item::Localization, token),
-            BV::Block(block) => {
-                let mut vd = Validator::new(block, data);
-                for token in vd.values() {
-                    data.verify_exists(Item::Localization, token);
-                }
+    // TODO: CUSTOM_RELIGION_LOCAS is out of date for 1.21, so accept any key here.
+    vd.unknown_fields(|_, bv| match bv {
+        BV::Value(token) => data.verify_exists(Item::Localization, token),
+        BV::Block(block) => {
+            let mut vd = Validator::new(block, data);
+            for token in vd.values() {
+                data.verify_exists(Item::Localization, token);
             }
-        });
-    }
+        }
+    });
 }
 
 fn validate_holy_order_names(block: &Block, data: &Everything) {
@@ -203,31 +201,37 @@ fn validate_holy_order_names(block: &Block, data: &Everything) {
     }
 }
 
-/// Loaded via [`Religion`]
+/// Since 1.21, faiths are their own database in `common/religion/faith_types/`
 #[derive(Clone, Debug)]
-pub struct Faith {
-    religion: Token,
+pub struct Faith {}
+
+inventory::submit! {
+    ItemLoader::Normal(GameFlags::Ck3, Item::Faith, Faith::add)
 }
 
 impl Faith {
-    fn check_have_customs(&self, key: &Token, block: &Block, data: &Everything) {
-        let locas = block.get_field_block("localization");
-        for loca in CUSTOM_RELIGION_LOCAS {
-            if let Some(block) = locas
-                && block.has_key(loca)
-            {
-                continue;
-            }
-            if data.item_has_property(Item::Religion, self.religion.as_str(), loca) {
-                continue;
-            }
-            let msg = format!("faith or religion missing localization for {loca}");
-            warn(ErrorKey::MissingLocalization).msg(msg).loc(key).push();
-        }
+    pub fn add(db: &mut Db, key: Token, block: Block) {
+        db.add(Item::Faith, key, block, Box::new(Self {}));
     }
 }
 
 impl DbKind for Faith {
+    fn add_subitems(&self, key: &Token, block: &Block, db: &mut Db) {
+        if let Some(details) = block.get_field_block("faith_details") {
+            if let Some(token) = details.get_field_value("graphical_faith") {
+                db.add_flag(Item::GraphicalFaith, token.clone());
+            }
+            if let Some(token) = details.get_field_value("icon") {
+                db.add_flag(Item::FaithIcon, token.clone());
+            } else {
+                db.add_flag(Item::FaithIcon, key.clone());
+            }
+            if let Some(token) = details.get_field_value("reformed_icon") {
+                db.add_flag(Item::FaithIcon, token.clone());
+            }
+        }
+    }
+
     fn validate(&self, key: &Token, block: &Block, data: &Everything) {
         data.verify_exists(Item::Localization, key);
         let loca = format!("{key}_adj");
@@ -239,54 +243,42 @@ impl DbKind for Faith {
         let loca = format!("{key}_desc");
         data.verify_exists_implied(Item::Localization, &loca, key);
 
-        let pagan = block
-            .get_field_values("doctrine")
-            .iter()
-            .any(|value| data.item_has_property(Item::Doctrine, value.as_str(), "unreformed"));
-        if pagan {
-            let loca = format!("{key}_old");
-            data.verify_exists_implied(Item::Localization, &loca, key);
-            let loca = format!("{key}_old_adj");
-            data.verify_exists_implied(Item::Localization, &loca, key);
-            let loca = format!("{key}_old_adherent");
-            data.verify_exists_implied(Item::Localization, &loca, key);
-            let loca = format!("{key}_old_adherent_plural");
-            data.verify_exists_implied(Item::Localization, &loca, key);
-        }
-
-        // let modif = format!("{key}_opinion");
-        // data.verify_exists_implied(Item::ModifierFormat, &modif, key);
-
         let mut vd = Validator::new(block, data);
 
-        vd.req_field("color");
-        vd.field_validated("color", validate_possibly_named_color);
+        vd.req_field("faith_details");
+        vd.field_validated_block("faith_details", |block, data| {
+            let mut vd = Validator::new(block, data);
+            vd.req_field("religion");
+            vd.field_item("religion", Item::Religion);
+            vd.field_validated("color", validate_possibly_named_color);
+            let icon = vd.field_value("icon").unwrap_or(key);
+            data.verify_icon("NGameIcons|FAITH_ICON_PATH", icon, ".dds");
+            vd.field_icon("reformed_icon", "NGameIcons|FAITH_ICON_PATH", ".dds");
+            vd.field_item("religious_head", Item::Title);
+            vd.field_item("head_of_rite", Item::Title);
+            vd.field_value("graphical_faith");
+            validate_piety_icon_group(vd.field_value("piety_icon_group"), data);
+            validate_tenet_background_icons(&mut vd);
+            vd.field_item("theocracy_government_type", Item::GovernmentType);
+            // Vanilla puts the god names and other custom localization keys here too
+            vd.unknown_value_fields(|_, token| data.verify_exists(Item::Localization, token));
+        });
 
-        let icon = vd.field_value("icon").unwrap_or(key);
-        data.verify_icon("NGameIcons|FAITH_ICON_PATH", icon, ".dds");
-        if pagan {
-            vd.req_field_fatal("reformed_icon");
-        } else {
-            vd.ban_field("reformed_icon", || "unreformed faiths");
-        }
-        vd.field_icon("reformed_icon", "NGameIcons|FAITH_ICON_PATH", ".dds");
-        vd.field_value("graphical_faith");
-        validate_piety_icon_group(vd.field_value("piety_icon_group"), data);
-
-        vd.field_icon("doctrine_background_icon", "NGameIcons|FAITH_DOCTRINE_BACKGROUND_PATH", "");
-
-        vd.field_item("religious_head", Item::Title);
-        vd.req_field("holy_site");
-        vd.multi_field_item("holy_site", Item::HolySite);
-        validate_doctrines("faith", data, &mut vd);
-
+        vd.field_item("origin", Item::Faith);
+        vd.field_list_items("holy_sites", Item::HolySite);
+        vd.field_list_items("eminent_holy_sites", Item::HolySite);
+        vd.field_list_items("tenets", Item::Tenet);
+        vd.field_list_items("doctrines", Item::Doctrine);
+        vd.multi_field_validated_block("tenet_selection_pair", validate_tenet_selection_pair);
         vd.field_list("reserved_male_names");
         vd.field_list("reserved_female_names");
+        vd.field_list_items("cultures", Item::Culture);
+        vd.field_list_items("clerical_elector_titles", Item::Title);
+        vd.field_bool("historical");
+        vd.field_item("main_rite", Item::Rite);
         vd.field_validated_block("localization", validate_localization);
         vd.field_validated_block("holy_order_names", validate_holy_order_names);
-        vd.field_list_items("holy_order_maa", Item::MenAtArms); // TODO: verify this is allowed
-
-        self.check_have_customs(key, block, data);
+        vd.field_list_items("holy_order_maa", Item::MenAtArms);
     }
 
     fn has_property(
@@ -301,6 +293,13 @@ impl DbKind for Faith {
         }
         false
     }
+}
+
+pub fn validate_tenet_selection_pair(block: &Block, data: &Everything) {
+    let mut vd = Validator::new(block, data);
+    vd.field_item("requires_dlc_flag", Item::DlcFeature);
+    vd.field_item("tenet", Item::Tenet);
+    vd.field_item("fallback_tenet", Item::Tenet);
 }
 
 #[derive(Clone, Debug)]
@@ -337,7 +336,7 @@ impl DbKind for ReligionFamily {
         vd.field_bool("is_pagan");
         vd.field_value("graphical_faith");
         validate_piety_icon_group(vd.field_value("piety_icon_group"), data);
-        vd.field_icon("doctrine_background_icon", "NGameIcons|FAITH_DOCTRINE_BACKGROUND_PATH", "");
+        validate_tenet_background_icons(&mut vd);
         vd.field_item("hostility_doctrine", Item::Doctrine);
     }
 }
