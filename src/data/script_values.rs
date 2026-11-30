@@ -87,6 +87,13 @@ impl ScriptValues {
         self.script_values.contains_key(key)
     }
 
+    /// Return true if the script value is defined with a `{ ... }` body rather than as a
+    /// plain number or `@[...]` expression.
+    #[allow(dead_code)] // Not used by all games
+    pub fn has_body(&self, key: &str) -> bool {
+        self.script_values.get(key).is_some_and(|item| matches!(item.bv, BV::Block(_)))
+    }
+
     pub fn iter_keys(&self) -> impl Iterator<Item = &Token> {
         self.script_values.values().map(|item| &item.key)
     }

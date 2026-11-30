@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::block::Block;
+use crate::block::{BV, Block};
 use crate::ck3::validate::{validate_cost, validate_maa_stats};
 use crate::context::ScopeContext;
 use crate::everything::Everything;
@@ -10,7 +10,7 @@ use crate::item::Item;
 use crate::lowercase::Lowercase;
 use crate::parse::ParserMemory;
 use crate::pdxfile::PdxFile;
-use crate::report::{ErrorKey, Severity, warn};
+use crate::report::{ErrorKey, Severity, err, warn};
 use crate::scopes::Scopes;
 use crate::token::Token;
 use crate::tooltipped::Tooltipped;
@@ -176,6 +176,16 @@ impl MenAtArmsType {
             vd.field_icon("reference", "NGameIcons|REGIMENTYPE_VERTICAL_IMAGE_PATH", ".dds");
         });
 
+        // Confirmed in 1.21.0.3: the game logs "'icon' X is ignored" when both are present,
+        // because the illustration reference also serves as the icon.
+        if let Some(icon) = self.block.get_field_value("icon")
+            && self.block.has_key("illustration")
+        {
+            let msg = "`icon` is ignored when the type has `illustration` blocks";
+            let info = "the illustration `reference` is used as the icon instead";
+            warn(ErrorKey::Unneeded).msg(msg).info(info).loc(icon).push();
+        }
+
         if let Some(icon) = vd.field_value("icon") {
             data.verify_icon("NGameIcons|REGIMENTYPE_ICON_PATH", icon, ".dds");
             data.verify_icon("NGameIcons|REGIMENTYPE_HORIZONTAL_IMAGE_PATH", icon, ".dds");
@@ -236,6 +246,7 @@ impl MenAtArmsType {
             vd.field_validated_key_block(field, |key, block, data| {
                 let mut sc = ScopeContext::new(Scopes::Character, key);
                 validate_cost(block, data, &mut sc);
+                validate_constant_cost(block, data);
             });
         }
 
@@ -304,5 +315,32 @@ fn validate_counters(block: &Block, data: &Everything) {
     let mut vd = Validator::new(block, data);
     for key in &data.menatarmstypes.menatarmsbasetypes {
         vd.field_numeric(key.as_str());
+    }
+}
+
+/// MaA costs are read once at load time, so the game only accepts a constant: a number,
+/// an `@[...]` expression, or a script value that is itself defined as one of those.
+/// Confirmed in 1.21.0.3: anything else logs "Matching scriptvalue X, but of wrong type".
+fn validate_constant_cost(block: &Block, data: &Everything) {
+    for (key, bv) in block.iter_assignments_and_definitions() {
+        if key.is("round") {
+            continue;
+        }
+        match bv {
+            BV::Value(token) => {
+                if data.script_values.has_body(token.as_str()) {
+                    let msg = format!("men-at-arms cost `{key}` must be a constant");
+                    let info = format!(
+                        "script value `{token}` has a body; the game reports it as \"of wrong type\". Define it as a number or `@[...]` instead"
+                    );
+                    err(ErrorKey::Validation).msg(msg).info(info).loc(token).push();
+                }
+            }
+            BV::Block(block) => {
+                let msg = format!("men-at-arms cost `{key}` must be a constant");
+                let info = "use a number, an `@[...]` expression, or a script value defined as one";
+                err(ErrorKey::Validation).msg(msg).info(info).loc(block).push();
+            }
+        }
     }
 }
